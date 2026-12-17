@@ -1,0 +1,40 @@
+services:
+  server:
+    build:
+      context: .
+      target: server
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      HOST: 0.0.0.0
+      LOG_LEVEL: info
+    ports:
+      - '3000:3000'
+    volumes:
+      # SQLite 数据持久化；首次启动会从镜像中带入 seed 演示数据
+      - apiduck-data:/app/apps/server/prisma
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - '-e'
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - '8080:80'
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  apiduck-data:

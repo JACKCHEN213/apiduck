@@ -1,0 +1,49 @@
+{
+  "name": "apiduck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "db:generate": "pnpm --filter @apiduck/server prisma:generate && pnpm --filter @apiduck/server prisma:generate:sqlite",
+    "db:migrate": "pnpm --filter @apiduck/server prisma:migrate",
+    "db:push": "pnpm --filter @apiduck/server prisma:push",
+    "db:push:sqlite": "pnpm --filter @apiduck/server prisma:push:sqlite",
+    "db:seed": "pnpm --filter @apiduck/server prisma:seed",
+    "db:mysql:create": "pnpm --filter @apiduck/server db:mysql:create",
+    "db:mysql:collation": "pnpm --filter @apiduck/server db:mysql:collation",
+    "db:mysql:diff": "pnpm --filter @apiduck/server db:mysql:diff",
+    "db:mysql:migrate": "pnpm --filter @apiduck/server db:mysql:migrate",
+    "setup": "pnpm install && pnpm db:generate && pnpm db:push && pnpm db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.10.2",
+    "eslint": "^9.17.0",
+    "eslint-plugin-vue": "^9.32.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2",
+    "vue-eslint-parser": "^9.4.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "prisma",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild"
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/*.tsbuildinfo
+.git
+.gitignore
+.vscode
+.idea
+*.log
+.env
+.env.*
+!.env.example
+
+# 本地 SQLite 数据，镜像构建时重新生成
+apps/server/prisma/dev.db
+apps/server/prisma/dev.db-journal
+apps/server/prisma/dev.db-wal
+apps/server/prisma/dev.db-shm
+
+# 文档与规划文件不进入镜像
+dev-plan.md
+apifox_function.md
+README.md
+
+# 测试产物与端到端测试不进入镜像
+test-results
+playwright-report
+blob-report
+e2e
+playwright.config.ts

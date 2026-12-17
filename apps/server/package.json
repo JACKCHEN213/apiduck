@@ -1,0 +1,47 @@
+{
+  "name": "@apiduck/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "prisma:generate": "prisma generate",
+    "prisma:generate:sqlite": "prisma generate --schema prisma/sqlite/schema.prisma",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:push": "prisma db push",
+    "prisma:push:sqlite": "prisma db push --schema prisma/sqlite/schema.prisma",
+    "prisma:seed": "tsx prisma/seed.ts",
+    "db:mysql:create": "node scripts/db/create-database.mjs",
+    "db:mysql:schema": "prisma db push",
+    "db:mysql:collation": "node scripts/db/normalize-collation.mjs",
+    "db:mysql:diff": "prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script",
+    "db:mysql:migrate": "node scripts/db/migrate-sqlite-to-mysql.mjs"
+  },
+  "dependencies": {
+    "@apiduck/shared": "workspace:*",
+    "@fastify/cors": "^10.0.1",
+    "@prisma/client": "^6.1.0",
+    "docx": "^9.17.0",
+    "fastify": "^5.2.0",
+    "pdfkit": "^0.21.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pdfkit": "^0.17.7",
+    "mysql2": "^3.27.0",
+    "prisma": "^6.1.0",
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  }
+}

@@ -1,0 +1,232 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  /// 当前激活分支；为空时回退到默认分支 main
+  activeBranchId String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branches     Branch[]
+  modules      Module[]
+  folders      Folder[]
+  endpoints    Endpoint[]
+  dataModels   DataModel[]
+  environments Environment[]
+  globalVars   GlobalVar[]
+  docSite      DocSite?
+  changeLogs   ChangeLog[]
+
+  @@index([activeBranchId])
+}
+
+/// 分支：设计数据（模块/目录/接口/模型）按分支隔离
+model Branch {
+  id        String   @id @default(cuid())
+  projectId String
+  name      String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  modules   Module[]
+  folders   Folder[]
+  endpoints Endpoint[]
+  dataModels DataModel[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+}
+
+model Module {
+  id        String  @id @default(cuid())
+  projectId String
+  branchId  String?
+  name      String
+  baseUrl   String?
+  sort      Int     @default(0)
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  branch    Branch?    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  endpoints Endpoint[]
+
+  @@index([projectId])
+  @@index([branchId])
+}
+
+model Folder {
+  id        String  @id @default(cuid())
+  projectId String
+  branchId  String?
+  parentId  String?
+  name      String
+  /// JSON: EndpointParams，目录级公共参数，调试时合并到子接口
+  params    String  @default(dbgenerated("('{}')")) @db.LongText
+  sort      Int     @default(0)
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  branch    Branch?    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  parent    Folder?    @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[]   @relation("FolderTree")
+  endpoints Endpoint[]
+
+  @@index([projectId])
+  @@index([branchId])
+}
+
+model Endpoint {
+  id          String  @id @default(cuid())
+  projectId   String
+  branchId    String?
+  folderId    String?
+  moduleId    String?
+  name        String
+  method      String  @default("GET")
+  path        String
+  status      String  @default("developing")
+  owner       String?
+  /// JSON 数组
+  tags        String  @default(dbgenerated("('[]')")) @db.LongText
+  /// Markdown 富文本
+  description String  @default(dbgenerated("('')")) @db.LongText
+  /// JSON: EndpointParams
+  params      String  @default(dbgenerated("('{}')")) @db.LongText
+  bodyType    String  @default("none")
+  /// JSON: JsonSchema
+  bodySchema  String  @default(dbgenerated("('{}')")) @db.LongText
+  /// JSON: ResponseDef[]
+  responses   String  @default(dbgenerated("('[]')")) @db.LongText
+  /// JSON: Record<string, string>
+  examples    String  @default(dbgenerated("('{}')")) @db.LongText
+  version     String  @default("1.0.0")
+  sort        Int     @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  branch           Branch?           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  folder           Folder?           @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  module           Module?           @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  testcases        Testcase[]
+  mockExpectations MockExpectation[]
+
+  @@index([projectId])
+  @@index([branchId])
+  @@index([folderId])
+}
+
+model DataModel {
+  id          String   @id @default(cuid())
+  projectId   String
+  branchId    String?
+  name        String
+  description String   @default(dbgenerated("('')")) @db.Text
+  /// JSON: JsonSchema
+  schema      String   @default(dbgenerated("('{}')")) @db.LongText
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  branch  Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([branchId])
+}
+
+model Environment {
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  isDefault Boolean @default(false)
+  /// JSON: Record<moduleId, baseUrl>
+  baseUrls  String  @default(dbgenerated("('{}')")) @db.LongText
+  /// JSON: Record<string, string>
+  variables String  @default(dbgenerated("('{}')")) @db.LongText
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model GlobalVar {
+  id        String  @id @default(cuid())
+  projectId String
+  key       String
+  value     String  @db.LongText
+  isSecret  Boolean @default(false)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key])
+}
+
+model Testcase {
+  id              String   @id @default(cuid())
+  endpointId      String
+  name            String
+  /// JSON: 请求快照
+  requestSnapshot String   @default(dbgenerated("('{}')")) @db.LongText
+  /// JSON: 断言列表
+  assertions      String   @default(dbgenerated("('[]')")) @db.LongText
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  endpoint Endpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId])
+}
+
+model MockExpectation {
+  id         String  @id @default(cuid())
+  endpointId String
+  name       String
+  enabled    Boolean @default(true)
+  priority   Int     @default(0)
+  /// JSON: MockCondition[]
+  conditions String  @default(dbgenerated("('[]')")) @db.LongText
+  statusCode Int     @default(200)
+  delay      Int     @default(0)
+  /// JSON: 响应体覆盖
+  response   String  @default(dbgenerated("('{}')")) @db.LongText
+
+  endpoint Endpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId])
+}
+
+model DocSite {
+  id          String  @id @default(cuid())
+  projectId   String  @unique
+  name        String
+  slug        String  @unique
+  password    String?
+  /// JSON: 主题配置
+  theme       String  @default(dbgenerated("('{}')")) @db.LongText
+  isPublished Boolean @default(false)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ChangeLog {
+  id         String   @id @default(cuid())
+  projectId  String
+  targetType String
+  targetId   String
+  action     String
+  /// JSON: 变更快照
+  diff       String   @default(dbgenerated("('{}')")) @db.LongText
+  createdAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}

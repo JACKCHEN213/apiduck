@@ -1,0 +1,243 @@
+:root {
+  --ap-bg: #f5f7fa;
+  --ap-surface: #ffffff;
+  --ap-border: #e4e7ed;
+  --ap-text: #1f2329;
+  --ap-text-muted: #8a919f;
+  --ap-primary: #1f6feb;
+  --ap-radius: 10px;
+  --ap-header-height: 56px;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ap-bg);
+  color: var(--ap-text);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.muted {
+  color: var(--ap-text-muted);
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.page-head h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  min-height: 160px;
+}
+
+.project-card {
+  cursor: pointer;
+  border-radius: var(--ap-radius);
+  border: 1px solid var(--ap-border);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.project-card:hover {
+  transform: translateY(-2px);
+}
+
+.project-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-head h2 {
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-desc {
+  color: var(--ap-text-muted);
+  line-height: 1.6;
+  min-height: 44px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ap-text-muted);
+  font-size: 12px;
+  border-top: 1px dashed var(--ap-border);
+  padding-top: 12px;
+}
+
+.empty {
+  grid-column: 1 / -1;
+}
+
+.workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.workbench-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--ap-surface);
+  border-bottom: 1px solid var(--ap-border);
+}
+
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.env-select {
+  width: 180px;
+}
+
+.workbench-body {
+  --col-left: var(--left-pane-width, 280px);
+  --col-resizer-left: 5px;
+  --col-resizer-right: 5px;
+  --col-center: minmax(0, 1fr);
+  --col-right: var(--right-pane-width, 440px);
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--col-left) var(--col-resizer-left) var(--col-center) var(--col-resizer-right) var(--col-right);
+  gap: 1px;
+  background: var(--ap-border);
+}
+
+/* 面板收起：对应列收窄为 32px 手柄条，收起时一并隐藏对应拖拽条 */
+.workbench-body.left-collapsed {
+  --col-left: 32px;
+  --col-resizer-left: 0;
+}
+.workbench-body.right-collapsed {
+  --col-right: 32px;
+  --col-resizer-right: 0;
+}
+/* 用 visibility 而非 display:none：保留 grid 占位，避免后续面板列错位 */
+.workbench-body.left-collapsed .pane-resizer--left,
+.workbench-body.right-collapsed .pane-resizer--right {
+  visibility: hidden;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--ap-surface);
+  min-height: 0;
+}
+
+.pane-title {
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ap-text-muted);
+  border-bottom: 1px solid var(--ap-border);
+}
+
+@media (max-width: 1200px) {
+  .workbench-head {
+    flex-wrap: wrap;
+  }
+
+  /* 小屏不隐藏调试面板：保持三栏最小宽度，整体横向滚动；
+     center 用 minmax 保证 ≥480px，有余量时自动填满避免右侧留白 */
+  .workbench-body {
+    --col-left: 220px;
+    --col-center: minmax(480px, 1fr);
+    --col-right: 400px;
+    overflow-x: auto;
+  }
+
+  /* 用 visibility 隐藏：保留 grid 占位，避免后续面板列错位 */
+  .pane-resizer {
+    visibility: hidden;
+  }
+
+  .head-actions {
+    flex-wrap: wrap;
+  }
+}
