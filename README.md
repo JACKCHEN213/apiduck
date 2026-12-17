@@ -4,6 +4,20 @@
 
 一个仓库同时包含前后端，开箱自带演示项目 `demo-project`，可直接走通「设计 → 调试 → Mock → 文档」全流程。
 
+## 界面预览
+
+**项目列表** — 多项目卡片、最近打开、新建项目
+
+![项目列表](docs/screenshots/project-list.jpg)
+
+**工作台** — 左侧接口目录 / 中间接口编辑器 / 右侧调试与 Mock 面板，三栏宽度均可拖动调整
+
+![工作台](docs/screenshots/workbench.jpg)
+
+**调试面板** — 发送请求后展示状态码、耗时与响应体（Monaco JSON 视图）
+
+![调试面板](docs/screenshots/debug-response.jpg)
+
 ## 功能
 
 - **API 设计**：模块 / 目录树、接口参数（Query / Path / Header / Cookie）、请求体、响应定义、数据模型与 `$ref` 引用校验、拖拽排序；支持目录级公共参数（Query / Header / Cookie，自动继承到子目录与接口）与树节点快捷操作（新建接口 / 子目录、删除）。
