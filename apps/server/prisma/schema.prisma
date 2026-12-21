@@ -23,6 +23,7 @@ model Project {
   dataModels   DataModel[]
   environments Environment[]
   globalVars   GlobalVar[]
+  globalParams GlobalParam[]
   docSite      DocSite?
   changeLogs   ChangeLog[]
 
@@ -107,6 +108,8 @@ model Endpoint {
   responses   String  @default(dbgenerated("('[]')")) @db.LongText
   /// JSON: Record<string, string>
   examples    String  @default(dbgenerated("('{}')")) @db.LongText
+  /// JSON: DisabledInherited — 接口按位置禁用的继承参数名
+  disabledInherited String  @default(dbgenerated("('{}')")) @db.LongText
   version     String  @default("1.0.0")
   sort        Int     @default(0)
   createdAt   DateTime @default(now())
@@ -143,14 +146,20 @@ model DataModel {
 }
 
 model Environment {
-  id        String  @id @default(cuid())
-  projectId String
-  name      String
-  isDefault Boolean @default(false)
+  id            String  @id @default(cuid())
+  projectId     String
+  name          String
+  isDefault     Boolean @default(false)
   /// JSON: Record<moduleId, baseUrl>
-  baseUrls  String  @default(dbgenerated("('{}')")) @db.LongText
+  baseUrls      String  @default(dbgenerated("('{}')")) @db.LongText
   /// JSON: Record<string, string>
-  variables String  @default(dbgenerated("('{}')")) @db.LongText
+  variables     String  @default(dbgenerated("('{}')")) @db.LongText
+  /// JSON: KeyValue[] 环境级全局 Query 参数
+  globalQuery   String  @default(dbgenerated("('[]')")) @db.LongText
+  /// JSON: KeyValue[] 环境级全局 Header
+  globalHeaders String  @default(dbgenerated("('[]')")) @db.LongText
+  /// JSON: KeyValue[] 环境级全局 Cookie
+  globalCookies String  @default(dbgenerated("('[]')")) @db.LongText
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -167,6 +176,24 @@ model GlobalVar {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, key])
+}
+
+/// 项目级全局参数（Header / Cookie / Query），对该项目所有请求生效
+model GlobalParam {
+  id          String  @id @default(cuid())
+  projectId   String
+  location    String  @default("header")
+  key         String
+  value       String  @db.LongText
+  enabled     Boolean @default(true)
+  description String  @db.LongText
+  sort        Int     @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, location])
 }
 
 model Testcase {

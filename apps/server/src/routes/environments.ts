@@ -1,4 +1,4 @@
-import type { Environment, EnvironmentInput } from '@apiduck/shared'
+import type { Environment, EnvironmentInput, KeyValue } from '@apiduck/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db.js'
@@ -14,6 +14,24 @@ function objectFrom(value: unknown, field: string): Record<string, string> | und
   return value as Record<string, string>
 }
 
+function kvArrayFrom(value: unknown, field: string): KeyValue[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) {
+    throw badRequest(`${field}格式不正确`)
+  }
+  return value.map((item, index) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      throw badRequest(`${field}[${index}]格式不正确`)
+    }
+    const row = item as Record<string, unknown>
+    return {
+      key: String(row.key ?? ''),
+      value: String(row.value ?? ''),
+      enabled: row.enabled === undefined ? true : Boolean(row.enabled),
+    }
+  })
+}
+
 export const environmentRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string }; Body: EnvironmentInput }>(
     '/projects/:id/environments',
@@ -25,6 +43,9 @@ export const environmentRoutes: FastifyPluginAsync = async (app) => {
       const name = requireText(body.name, '环境名称')
       const baseUrls = objectFrom(body.baseUrls, 'baseUrls') ?? {}
       const variables = objectFrom(body.variables, 'variables') ?? {}
+      const globalQuery = kvArrayFrom(body.globalQuery, 'globalQuery') ?? []
+      const globalHeaders = kvArrayFrom(body.globalHeaders, 'globalHeaders') ?? []
+      const globalCookies = kvArrayFrom(body.globalCookies, 'globalCookies') ?? []
       const count = await prisma.environment.count({ where: { projectId: project.id } })
       const isDefault = body.isDefault ?? count === 0
 
@@ -42,6 +63,9 @@ export const environmentRoutes: FastifyPluginAsync = async (app) => {
             isDefault,
             baseUrls: JSON.stringify(baseUrls),
             variables: JSON.stringify(variables),
+            globalQuery: JSON.stringify(globalQuery),
+            globalHeaders: JSON.stringify(globalHeaders),
+            globalCookies: JSON.stringify(globalCookies),
           },
         })
       })
@@ -66,6 +90,12 @@ export const environmentRoutes: FastifyPluginAsync = async (app) => {
       if (baseUrls !== undefined) data.baseUrls = JSON.stringify(baseUrls)
       const variables = objectFrom(body.variables, 'variables')
       if (variables !== undefined) data.variables = JSON.stringify(variables)
+      const globalQuery = kvArrayFrom(body.globalQuery, 'globalQuery')
+      if (globalQuery !== undefined) data.globalQuery = JSON.stringify(globalQuery)
+      const globalHeaders = kvArrayFrom(body.globalHeaders, 'globalHeaders')
+      if (globalHeaders !== undefined) data.globalHeaders = JSON.stringify(globalHeaders)
+      const globalCookies = kvArrayFrom(body.globalCookies, 'globalCookies')
+      if (globalCookies !== undefined) data.globalCookies = JSON.stringify(globalCookies)
 
       const row = await prisma.$transaction(async (tx) => {
         if (data.isDefault === true) {

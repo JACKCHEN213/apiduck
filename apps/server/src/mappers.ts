@@ -3,12 +3,14 @@ import type {
   BranchInfo,
   DataModel,
   DataModelSummary,
+  DisabledInherited,
   Endpoint,
   EndpointParams,
   EndpointStatus,
   EndpointSummary,
   Environment,
   FolderInfo,
+  GlobalParam,
   GlobalVariable,
   HttpMethod,
   JsonSchema,
@@ -18,7 +20,7 @@ import type {
   ResponseDef,
   Testcase,
 } from '@apiduck/shared'
-import { parseJson } from '@apiduck/shared'
+import { EMPTY_DISABLED_INHERITED, parseJson } from '@apiduck/shared'
 import type {
   Branch as PrismaBranch,
   DataModel as PrismaDataModel,
@@ -26,6 +28,7 @@ import type {
   Environment as PrismaEnvironment,
   Folder as PrismaFolder,
   GlobalVar as PrismaGlobalVar,
+  GlobalParam as PrismaGlobalParam,
   MockExpectation as PrismaMockExpectation,
   Module as PrismaModule,
   Testcase as PrismaTestcase,
@@ -128,6 +131,7 @@ export function mapEndpoint(row: PrismaEndpoint): Endpoint {
     tags: parseJson<string[]>(row.tags, []),
     description: row.description,
     params: parseJson<EndpointParams>(row.params, EMPTY_PARAMS),
+    disabledInherited: parseJson<DisabledInherited>(row.disabledInherited, EMPTY_DISABLED_INHERITED),
     bodyType: row.bodyType as BodyType,
     bodySchema: parseJson<JsonSchema>(row.bodySchema, {}),
     responses: parseJson<ResponseDef[]>(row.responses, []),
@@ -174,6 +178,22 @@ export function mapEnvironment(row: PrismaEnvironment): Environment {
     isDefault: row.isDefault,
     baseUrls: parseJson<Record<string, string>>(row.baseUrls, {}),
     variables: parseJson<Record<string, string>>(row.variables, {}),
+    globalQuery: parseJson<Environment['globalQuery']>(row.globalQuery, []),
+    globalHeaders: parseJson<Environment['globalHeaders']>(row.globalHeaders, []),
+    globalCookies: parseJson<Environment['globalCookies']>(row.globalCookies, []),
+  }
+}
+
+export function mapGlobalParam(row: PrismaGlobalParam): GlobalParam {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    location: row.location as GlobalParam['location'],
+    key: row.key,
+    value: row.value,
+    enabled: row.enabled,
+    description: row.description,
+    sort: row.sort,
   }
 }
 

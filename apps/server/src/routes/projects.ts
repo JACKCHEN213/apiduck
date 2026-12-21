@@ -6,6 +6,7 @@ import {
   mapEnvironment,
   mapEndpointSummary,
   mapFolder,
+  mapGlobalParam,
   mapGlobalVariable,
   mapModule,
 } from '../mappers.js'
@@ -187,7 +188,7 @@ export const projectRoutes: FastifyPluginAsync = async (app) => {
       const activeBranchId = await getActiveBranchId(project.id)
       const branchFilter = { projectId: project.id, branchId: activeBranchId }
 
-      const [modules, folders, endpoints, models, environments, globalVars, branches] =
+      const [modules, folders, endpoints, models, environments, globalVars, globalParams, branches] =
         await Promise.all([
           prisma.module.findMany({
             where: branchFilter,
@@ -236,6 +237,10 @@ export const projectRoutes: FastifyPluginAsync = async (app) => {
             where: { projectId: project.id },
             orderBy: [{ key: 'asc' }],
           }),
+          prisma.globalParam.findMany({
+            where: { projectId: project.id },
+            orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
+          }),
           listBranches(project.id),
         ])
 
@@ -249,6 +254,7 @@ export const projectRoutes: FastifyPluginAsync = async (app) => {
         models: models.map(mapDataModelSummary),
         environments: environments.map(mapEnvironment),
         globalVariables: globalVars.map(mapGlobalVariable),
+        globalParams: globalParams.map(mapGlobalParam),
       }
     },
   )

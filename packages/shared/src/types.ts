@@ -64,6 +64,19 @@ export interface EndpointParams {
   cookie: ParamDef[]
 }
 
+/** 接口按位置主动禁用的继承（公共）参数名（接口可选择不应用某条继承参数） */
+export interface DisabledInherited {
+  query: string[]
+  header: string[]
+  cookie: string[]
+}
+
+export const EMPTY_DISABLED_INHERITED: DisabledInherited = {
+  query: [],
+  header: [],
+  cookie: [],
+}
+
 export interface ResponseDef {
   id: string
   statusCode: number
@@ -115,6 +128,8 @@ export interface Endpoint {
   tags: string[]
   description: string
   params: EndpointParams
+  /** 接口按位置主动禁用的继承参数名（调试时不合并这些继承参数）；缺省视为空 */
+  disabledInherited?: DisabledInherited
   bodyType: BodyType
   bodySchema: JsonSchema
   responses: ResponseDef[]
@@ -134,6 +149,14 @@ export interface DataModel {
   updatedAt: string
 }
 
+/** 键值对（Query / Header / Cookie / 表单字段共用） */
+export interface KeyValue {
+  key: string
+  value: string
+  enabled?: boolean
+  description?: string
+}
+
 export interface Environment {
   id: string
   projectId: string
@@ -142,6 +165,12 @@ export interface Environment {
   /** moduleId -> baseUrl */
   baseUrls: Record<string, string>
   variables: Record<string, string>
+  /** 环境级全局 Query 参数，调试时自动合并（接口/目录同名参数优先） */
+  globalQuery: KeyValue[]
+  /** 环境级全局 Header，调试时自动合并（接口/目录同名头优先） */
+  globalHeaders: KeyValue[]
+  /** 环境级全局 Cookie，调试时自动合并（接口/目录同名 Cookie 优先） */
+  globalCookies: KeyValue[]
 }
 
 export interface GlobalVariable {
@@ -150,6 +179,21 @@ export interface GlobalVariable {
   key: string
   value: string
   isSecret: boolean
+}
+
+/** 全局参数的位置：Header / Cookie / Query */
+export type GlobalParamLocation = 'header' | 'cookie' | 'query'
+
+/** 项目级全局参数（对该项目所有请求生效，接口/目录同名参数优先） */
+export interface GlobalParam {
+  id: string
+  projectId: string
+  location: GlobalParamLocation
+  key: string
+  value: string
+  enabled: boolean
+  description: string
+  sort: number
 }
 
 export interface Testcase {
@@ -262,6 +306,7 @@ export interface DocContent {
   modules: ModuleInfo[]
   environments: DocEnvironment[]
   globalVariables: GlobalVariable[]
+  globalParams: GlobalParam[]
 }
 
 /** 数据模型摘要：首屏只下发列表字段，Schema 按需加载 */
@@ -304,6 +349,7 @@ export interface ProjectWorkspace {
   models: DataModelSummary[]
   environments: Environment[]
   globalVariables: GlobalVariable[]
+  globalParams: GlobalParam[]
 }
 
 /** 项目分支：设计数据（模块/目录/接口/模型）按分支隔离 */
@@ -402,6 +448,18 @@ export interface EnvironmentInput {
   isDefault?: boolean
   baseUrls?: Record<string, string>
   variables?: Record<string, string>
+  globalQuery?: KeyValue[]
+  globalHeaders?: KeyValue[]
+  globalCookies?: KeyValue[]
+}
+
+export interface GlobalParamInput {
+  location?: GlobalParamLocation
+  key?: string
+  value?: string
+  enabled?: boolean
+  description?: string
+  sort?: number
 }
 
 export interface EndpointInput {
@@ -415,6 +473,7 @@ export interface EndpointInput {
   tags?: string[]
   description?: string
   params?: EndpointParams
+  disabledInherited?: DisabledInherited
   bodyType?: BodyType
   bodySchema?: JsonSchema
   responses?: ResponseDef[]

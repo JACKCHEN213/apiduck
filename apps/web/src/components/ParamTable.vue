@@ -88,6 +88,8 @@
 import type { FieldType, ParamDef } from '@apiduck/shared'
 import { Plus } from '@element-plus/icons-vue'
 
+import { genId } from '@/utils/uuid'
+
 const props = withDefaults(
   defineProps<{
     modelValue: ParamDef[]
@@ -105,7 +107,7 @@ const FIELD_TYPES: FieldType[] = ['string', 'number', 'integer', 'boolean', 'fil
 
 function createParam(): ParamDef {
   return {
-    id: crypto.randomUUID(),
+    id: genId(),
     name: '',
     type: 'string',
     required: false,

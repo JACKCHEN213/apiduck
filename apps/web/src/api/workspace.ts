@@ -7,6 +7,9 @@ import type {
   Environment,
   EnvironmentInput,
   FolderInfo,
+  GlobalParam,
+  GlobalParamInput,
+  GlobalVariable,
   ModelSchemaEntry,
   ModuleInfo,
   ProjectWorkspace,
@@ -142,4 +145,54 @@ export function updateEnvironment(id: string, input: EnvironmentInput): Promise<
 
 export function deleteEnvironment(id: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(`/environments/${id}`, { method: 'DELETE' })
+}
+
+// ============ 全局变量 ============
+export function createGlobalVariable(
+  projectId: string,
+  input: { key: string; value?: string; isSecret?: boolean },
+): Promise<GlobalVariable> {
+  return request<GlobalVariable>(`/projects/${projectId}/global-variables`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateGlobalVariable(
+  id: string,
+  input: { key?: string; value?: string; isSecret?: boolean },
+): Promise<GlobalVariable> {
+  return request<GlobalVariable>(`/global-variables/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteGlobalVariable(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/global-variables/${id}`, { method: 'DELETE' })
+}
+
+// ============ 全局参数 ============
+export function createGlobalParam(
+  projectId: string,
+  input: GlobalParamInput,
+): Promise<GlobalParam> {
+  return request<GlobalParam>(`/projects/${projectId}/global-params`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateGlobalParam(
+  id: string,
+  input: GlobalParamInput,
+): Promise<GlobalParam> {
+  return request<GlobalParam>(`/global-params/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteGlobalParam(id: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/global-params/${id}`, { method: 'DELETE' })
 }

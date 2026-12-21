@@ -111,6 +111,9 @@ export const endpointRoutes: FastifyPluginAsync = async (app) => {
           tags: JSON.stringify(body.tags ?? []),
           description: body.description ?? '',
           params: JSON.stringify(body.params ?? { query: [], path: [], header: [], cookie: [] }),
+          disabledInherited: JSON.stringify(
+            body.disabledInherited ?? { query: [], header: [], cookie: [] },
+          ),
           bodyType,
           bodySchema: JSON.stringify(body.bodySchema ?? {}),
           responses: JSON.stringify(body.responses ?? []),
@@ -144,6 +147,7 @@ export const endpointRoutes: FastifyPluginAsync = async (app) => {
         tags?: string
         description?: string
         params?: string
+        disabledInherited?: string
         bodyType?: string
         bodySchema?: string
         responses?: string
@@ -176,6 +180,12 @@ export const endpointRoutes: FastifyPluginAsync = async (app) => {
           throw badRequest('参数定义格式不正确')
         }
         data.params = JSON.stringify(body.params)
+      }
+      if (body.disabledInherited !== undefined) {
+        if (typeof body.disabledInherited !== 'object' || body.disabledInherited === null) {
+          throw badRequest('禁用继承参数格式不正确')
+        }
+        data.disabledInherited = JSON.stringify(body.disabledInherited)
       }
       if (body.bodySchema !== undefined) {
         if (typeof body.bodySchema !== 'object' || body.bodySchema === null) {

@@ -48,6 +48,12 @@
         <div class="resolved-url" :class="{ error: Boolean(urlError) }">
           {{ urlError || `实际请求：${resolvedUrl}` }}
         </div>
+        <div v-if="envGlobalsActive" class="env-globals-hint">
+          已合并全局参数：Query {{ effectiveQuery.length - query.length }} · Header
+          {{ effectiveHeaders.length - headers.length }} · Cookie
+          {{ effectiveCookies.length - cookies.length }}
+          <span class="muted">（同名参数以接口/目录为准）</span>
+        </div>
 
         <el-alert
           v-if="unresolvedVariables.length > 0"
@@ -449,6 +455,7 @@ import type {
   Environment,
   FilePayload,
   FolderInfo,
+  GlobalParam,
   GlobalVariable,
   HttpMethod,
   JsonSchema,
@@ -473,6 +480,7 @@ import KeyValueTable from '@/components/KeyValueTable.vue'
 import { executeProxyRequest, fetchProjectCookies, clearProjectCookies } from '@/api/proxy'
 import { createTestcase, deleteTestcase, listTestcases, runTestcase } from '@/api/testcases'
 import { createEndpoint } from '@/api/workspace'
+import { isInheritedDisabled } from '@/utils/inheritedParams'
 
 const props = defineProps<{
   projectId: string
@@ -482,6 +490,7 @@ const props = defineProps<{
   folders: FolderInfo[]
   models: ModelSchemaEntry[]
   globalVariables: GlobalVariable[]
+  globalParams: GlobalParam[]
 }>()
 
 const emit = defineEmits<{
@@ -560,16 +569,96 @@ const variableScopes = computed(() => {
   })
 })
 
+/** 项目级全局参数按位置转成 KeyValue 列表（仅启用项） */
+function globalParamsFor(location: GlobalParam['location']): KeyValue[] {
+  return props.globalParams
+    .filter((p) => p.location === location && p.enabled !== false && p.key.trim())
+    .map((p) => ({ key: p.key, value: p.value, enabled: true, description: p.description }))
+}
+
+/** 合并多层全局参数：用户/接口/目录 > 环境全局 > 项目全局，同名后者仅补缺 */
+function mergeGlobalPairs(user: KeyValue[], ...layers: Array<KeyValue[] | undefined>): KeyValue[] {
+  let result = user.map((item) => ({ ...item }))
+  for (const layer of layers) {
+    if (!layer || layer.length === 0) continue
+    const seen = new Set(
+      result
+        .filter((item) => item.enabled !== false && item.key.trim())
+        .map((item) => item.key.trim().toLowerCase()),
+    )
+    for (const item of layer) {
+      if (item.enabled === false) continue
+      const key = item.key.trim()
+      if (!key) continue
+      if (seen.has(key.toLowerCase())) continue
+      result.push({ ...item })
+      seen.add(key.toLowerCase())
+    }
+  }
+  return result
+}
+
+/** 接口主动禁用的继承参数配置 */
+const disabledInherited = computed(() => props.endpoint?.disabledInherited)
+
+function isDisabledAt(name: string, location: 'query' | 'header' | 'cookie'): boolean {
+  return isInheritedDisabled(name, location, disabledInherited.value)
+}
+
+/** 从合并结果中移除「被接口禁用且非接口自有」的继承参数（接口自有的同名参数不受禁用影响） */
+function stripDisabled(
+  items: KeyValue[],
+  location: 'query' | 'header' | 'cookie',
+): KeyValue[] {
+  const own = new Set(
+    (props.endpoint?.params[location] ?? [])
+      .map((def) => def.name.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  return items.filter((item) => {
+    const key = item.key.trim()
+    if (!key || !isDisabledAt(key, location)) return true
+    return own.has(key.toLowerCase())
+  })
+}
+
+const effectiveQuery = computed(() =>
+  stripDisabled(
+    mergeGlobalPairs(query.value, props.environment?.globalQuery, globalParamsFor('query')),
+    'query',
+  ),
+)
+const effectiveHeaders = computed(() =>
+  stripDisabled(
+    mergeGlobalPairs(headers.value, props.environment?.globalHeaders, globalParamsFor('header')),
+    'header',
+  ),
+)
+const effectiveCookies = computed(() =>
+  stripDisabled(
+    mergeGlobalPairs(cookies.value, props.environment?.globalCookies, globalParamsFor('cookie')),
+    'cookie',
+  ),
+)
+
+const envGlobalsActive = computed(() => {
+  const envCount =
+    (props.environment?.globalQuery?.length ?? 0) +
+    (props.environment?.globalHeaders?.length ?? 0) +
+    (props.environment?.globalCookies?.length ?? 0)
+  return envCount + props.globalParams.length > 0
+})
+
 const rawPayload = computed<ProxyRequestPayload>(() => ({
   method: method.value,
   url: buildRequestUrl({
     baseUrl: baseUrl.value,
     path: url.value,
     pathParams: pathParams.value,
-    query: query.value,
+    query: effectiveQuery.value,
   }),
-  headers: headers.value,
-  cookies: cookies.value,
+  headers: effectiveHeaders.value,
+  cookies: effectiveCookies.value,
   bodyType: bodyType.value,
   body: bodyText.value,
   form: formFields.value,
@@ -735,15 +824,27 @@ function syncFromEndpoint(): void {
   url.value = buildRequestUrl({ baseUrl: baseUrl.value, path: endpoint.path })
   const chain = folderChain(endpoint.folderId)
   const folderQuery = chain.reduce<ParamDef[]>(
-    (list, folder) => mergeParamDefs(list, folder.params.query),
+    (list, folder) =>
+      mergeParamDefs(
+        list,
+        folder.params.query.filter((def) => !isDisabledAt(def.name, 'query')),
+      ),
     [],
   )
   const folderHeader = chain.reduce<ParamDef[]>(
-    (list, folder) => mergeParamDefs(list, folder.params.header),
+    (list, folder) =>
+      mergeParamDefs(
+        list,
+        folder.params.header.filter((def) => !isDisabledAt(def.name, 'header')),
+      ),
     [],
   )
   const folderCookie = chain.reduce<ParamDef[]>(
-    (list, folder) => mergeParamDefs(list, folder.params.cookie),
+    (list, folder) =>
+      mergeParamDefs(
+        list,
+        folder.params.cookie.filter((def) => !isDisabledAt(def.name, 'cookie')),
+      ),
     [],
   )
   pathParams.value = toPairs(endpoint.params.path)
@@ -1283,6 +1384,13 @@ defineExpose({ send })
 
 .resolved-url.error {
   color: #e03131;
+}
+
+.env-globals-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ap-text-muted);
 }
 
 .var-alert {

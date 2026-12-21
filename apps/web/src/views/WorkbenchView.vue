@@ -59,7 +59,7 @@
         <el-button size="small" @click="openModelDrawer">
           数据模型（{{ store.models.length }}）
         </el-button>
-        <el-button size="small" @click="envDrawerVisible = true">环境与模块</el-button>
+        <el-button size="small" @click="envDrawerVisible = true">环境管理</el-button>
         <el-button size="small" @click="docDrawerVisible = true">发布文档</el-button>
         <el-button size="small" @click="testcaseDialogVisible = true">用例管理</el-button>
         <el-button size="small" @click="importDialogVisible = true">导入</el-button>
@@ -123,6 +123,8 @@
               node-key="id"
               :props="treeProps"
               :expand-on-click-node="false"
+              highlight-current
+              :current-node-key="currentNodeKey"
               draggable
               :allow-drop="allowDrop"
               @node-click="onNodeClick"
@@ -189,230 +191,276 @@
         @mousedown="onResizerMouseDown"
       ></div>
 
-      <section
-        v-if="selectedEndpoint"
-        v-loading="endpointDetailLoading"
-        class="pane pane-center"
-      >
-        <div class="editor-head">
-          <div class="editor-title">
-            <span class="method-badge" :class="`method-${draft.method.toLowerCase()}`">
-              {{ draft.method }}
-            </span>
-            <span class="editor-name">{{ draft.name || '未命名接口' }}</span>
-            <span class="muted editor-path">{{ draft.path }}</span>
-          </div>
-          <div class="editor-actions">
-            <el-button size="small" type="danger" plain @click="removeEndpoint()">删除</el-button>
-            <el-button
-              size="small"
-              type="primary"
-              :loading="saving"
-              title="保存（Ctrl/⌘+S）"
-              @click="saveEndpoint"
+      <section class="pane pane-center">
+        <div v-if="openTabs.length > 0" class="tab-bar">
+          <div class="tab-bar-scroll">
+            <div
+              v-for="tab in openTabs"
+              :key="tab.id"
+              class="open-tab"
+              :class="{ active: activeTabId === tab.id }"
+              @click="activateTab(tab)"
             >
-              保存
-            </el-button>
+              <span
+                v-if="tabMethod(tab)"
+                class="method-badge"
+                :class="`method-${(tabMethod(tab) || '').toLowerCase()}`"
+              >{{ tabMethod(tab) }}</span>
+              <el-icon v-else class="tab-folder-icon"><Folder /></el-icon>
+              <span class="tab-label" :title="tabLabel(tab)">{{ tabLabel(tab) }}</span>
+              <el-icon class="tab-close" @click="closeTab(tab, $event)"><Close /></el-icon>
+            </div>
           </div>
         </div>
 
-        <div class="editor-body">
-          <div v-if="referenceWarnings.length > 0" class="reference-warnings">
-            <el-alert type="warning" show-icon :closable="false">
-              <template #title>
-                <div>
-                  <div v-if="unresolvedRefs.length > 0">
-                    未解析的模型引用：{{ unresolvedRefs.join('、') }}
-                    <span class="muted">（创建对应模型或清理 $ref）</span>
-                  </div>
-                  <div v-if="cyclicRefs.length > 0">循环引用：{{ cyclicRefs.join('；') }}</div>
-                </div>
-              </template>
-            </el-alert>
+        <div v-if="selectedEndpoint" v-loading="endpointDetailLoading" class="center-content">
+          <div class="editor-head">
+            <div class="editor-title">
+              <span class="method-badge" :class="`method-${draft.method.toLowerCase()}`">
+                {{ draft.method }}
+              </span>
+              <span class="editor-name">{{ draft.name || '未命名接口' }}</span>
+              <span class="muted editor-path">{{ draft.path }}</span>
+            </div>
+            <div class="editor-actions">
+              <el-button size="small" type="danger" plain @click="removeEndpoint()">删除</el-button>
+              <el-button
+                size="small"
+                type="primary"
+                :loading="saving"
+                title="保存（Ctrl/⌘+S）"
+                @click="saveEndpoint"
+              >
+                保存
+              </el-button>
+            </div>
           </div>
 
-          <el-tabs v-model="activeTab" class="editor-tabs">
-            <el-tab-pane label="基础信息" name="basic">
-              <el-form label-width="80px" label-position="left" size="small" @submit.prevent>
-                <div class="form-row">
-                  <el-form-item label="名称" class="row-item grow">
-                    <el-input v-model="draft.name" placeholder="接口名称" />
-                  </el-form-item>
-                  <el-form-item label="方法" class="row-item method-item">
-                    <el-select v-model="draft.method" class="full-width method-select">
-                      <el-option v-for="method in HTTP_METHODS" :key="method" :label="method" :value="method" />
-                    </el-select>
-                  </el-form-item>
-                </div>
+          <div class="editor-body">
+            <div v-if="referenceWarnings.length > 0" class="reference-warnings">
+              <el-alert type="warning" show-icon :closable="false">
+                <template #title>
+                  <div>
+                    <div v-if="unresolvedRefs.length > 0">
+                      未解析的模型引用：{{ unresolvedRefs.join('、') }}
+                      <span class="muted">（创建对应模型或清理 $ref）</span>
+                    </div>
+                    <div v-if="cyclicRefs.length > 0">循环引用：{{ cyclicRefs.join('；') }}</div>
+                  </div>
+                </template>
+              </el-alert>
+            </div>
 
-                <div class="form-row">
-                  <el-form-item label="路径" class="row-item grow">
-                    <el-input v-model="draft.path" placeholder="/users/:id" />
-                  </el-form-item>
-                  <el-form-item label="目录" class="row-item">
-                    <el-tree-select
-                      v-model="draft.folderId"
-                      :data="folderOptions"
-                      node-key="id"
-                      value-key="id"
-                      :props="{ label: 'name', children: 'children' }"
-                      check-strictly
-                      clearable
-                      placeholder="根级"
+            <el-tabs v-model="activeTab" class="editor-tabs">
+              <el-tab-pane label="基础信息" name="basic">
+                <el-form label-width="80px" label-position="left" size="small" @submit.prevent>
+                  <div class="form-row">
+                    <el-form-item label="名称" class="row-item grow">
+                      <el-input v-model="draft.name" placeholder="接口名称" />
+                    </el-form-item>
+                    <el-form-item label="方法" class="row-item method-item">
+                      <el-select v-model="draft.method" class="full-width method-select">
+                        <el-option v-for="method in HTTP_METHODS" :key="method" :label="method" :value="method" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+
+                  <div class="form-row">
+                    <el-form-item label="路径" class="row-item grow">
+                      <el-input v-model="draft.path" placeholder="/users/:id" />
+                    </el-form-item>
+                    <el-form-item label="目录" class="row-item">
+                      <el-tree-select
+                        v-model="draft.folderId"
+                        :data="folderOptions"
+                        node-key="id"
+                        value-key="id"
+                        :props="{ label: 'name', children: 'children' }"
+                        check-strictly
+                        clearable
+                        placeholder="根级"
+                        class="full-width"
+                      />
+                    </el-form-item>
+                  </div>
+
+                  <div class="form-row">
+                    <el-form-item label="模块" class="row-item">
+                      <el-select v-model="draft.moduleId" clearable placeholder="未绑定" class="full-width">
+                        <el-option v-for="item in store.modules" :key="item.id" :label="item.name" :value="item.id" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item label="状态" class="row-item">
+                      <el-select v-model="draft.status" class="full-width">
+                        <el-option
+                          v-for="option in ENDPOINT_STATUS_OPTIONS"
+                          :key="option.value"
+                          :label="option.label"
+                          :value="option.value"
+                        />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+
+                  <div class="form-row">
+                    <el-form-item label="负责人" class="row-item">
+                      <el-input v-model="draft.owner" placeholder="可选" />
+                    </el-form-item>
+                    <el-form-item label="版本" class="row-item">
+                      <el-input v-model="draft.version" placeholder="1.0.0" />
+                    </el-form-item>
+                  </div>
+
+                  <el-form-item label="标签">
+                    <el-select
+                      v-model="draft.tags"
+                      multiple
+                      filterable
+                      allow-create
+                      default-first-option
+                      placeholder="输入后回车创建"
                       class="full-width"
                     />
                   </el-form-item>
-                </div>
 
-                <div class="form-row">
-                  <el-form-item label="模块" class="row-item">
-                    <el-select v-model="draft.moduleId" clearable placeholder="未绑定" class="full-width">
-                      <el-option v-for="item in store.modules" :key="item.id" :label="item.name" :value="item.id" />
-                    </el-select>
+                  <el-form-item label="说明">
+                    <el-input
+                      v-model="draft.description"
+                      type="textarea"
+                      :rows="6"
+                      placeholder="支持 Markdown"
+                      class="full-width"
+                    />
                   </el-form-item>
-                  <el-form-item label="状态" class="row-item">
-                    <el-select v-model="draft.status" class="full-width">
-                      <el-option
-                        v-for="option in ENDPOINT_STATUS_OPTIONS"
-                        :key="option.value"
-                        :label="option.label"
-                        :value="option.value"
-                      />
-                    </el-select>
-                  </el-form-item>
-                </div>
+                </el-form>
+              </el-tab-pane>
 
-                <div class="form-row">
-                  <el-form-item label="负责人" class="row-item">
-                    <el-input v-model="draft.owner" placeholder="可选" />
-                  </el-form-item>
-                  <el-form-item label="版本" class="row-item">
-                    <el-input v-model="draft.version" placeholder="1.0.0" />
-                  </el-form-item>
-                </div>
+              <el-tab-pane label="参数" name="params">
+                <el-tabs v-model="activeParamLocation" type="card" class="params-tabs">
+                  <el-tab-pane label="Query" name="query">
+                    <ParamTable v-model="draft.params.query" location="query" />
+                    <InheritedParamsBlock
+                      :items="inheritedForEndpoint.query"
+                      @toggle="(key, enabled) => onToggleInherited('query', key, enabled)"
+                    />
+                  </el-tab-pane>
+                  <el-tab-pane label="Path" name="path">
+                    <ParamTable v-model="draft.params.path" location="path" :allow-empty="true" />
+                  </el-tab-pane>
+                  <el-tab-pane label="Header" name="header">
+                    <ParamTable v-model="draft.params.header" location="header" />
+                    <InheritedParamsBlock
+                      :items="inheritedForEndpoint.header"
+                      @toggle="(key, enabled) => onToggleInherited('header', key, enabled)"
+                    />
+                  </el-tab-pane>
+                  <el-tab-pane label="Cookie" name="cookie">
+                    <ParamTable v-model="draft.params.cookie" location="cookie" />
+                    <InheritedParamsBlock
+                      :items="inheritedForEndpoint.cookie"
+                      @toggle="(key, enabled) => onToggleInherited('cookie', key, enabled)"
+                    />
+                  </el-tab-pane>
+                </el-tabs>
+              </el-tab-pane>
 
-                <el-form-item label="标签">
-                  <el-select
-                    v-model="draft.tags"
-                    multiple
-                    filterable
-                    allow-create
-                    default-first-option
-                    placeholder="输入后回车创建"
-                    class="full-width"
-                  />
-                </el-form-item>
-
-                <el-form-item label="说明">
-                  <el-input
-                    v-model="draft.description"
-                    type="textarea"
-                    :rows="6"
-                    placeholder="支持 Markdown"
-                    class="full-width"
-                  />
-                </el-form-item>
-              </el-form>
-            </el-tab-pane>
-
-            <el-tab-pane label="参数" name="params">
-              <el-tabs v-model="activeParamLocation" type="card" class="params-tabs">
-                <el-tab-pane label="Query" name="query">
-                  <ParamTable v-model="draft.params.query" location="query" />
-                </el-tab-pane>
-                <el-tab-pane label="Path" name="path">
-                  <ParamTable v-model="draft.params.path" location="path" :allow-empty="true" />
-                </el-tab-pane>
-                <el-tab-pane label="Header" name="header">
-                  <ParamTable v-model="draft.params.header" location="header" />
-                </el-tab-pane>
-                <el-tab-pane label="Cookie" name="cookie">
-                  <ParamTable v-model="draft.params.cookie" location="cookie" />
-                </el-tab-pane>
-              </el-tabs>
-            </el-tab-pane>
-
-            <el-tab-pane label="Body" name="body">
-              <BodyEditor
-                v-model:body-type="draft.bodyType"
-                v-model:body-schema="draft.bodySchema"
-                :model-names="modelNames"
-              />
-            </el-tab-pane>
-
-            <el-tab-pane label="响应" name="response">
-              <ResponseEditor
-                v-model:responses="draft.responses"
-                :model-names="modelNames"
-              />
-            </el-tab-pane>
-
-            <el-tab-pane label="OpenAPI 预览" name="openapi">
-              <div class="openapi-preview">
-                <div class="toolbar-row">
-                  <span class="muted">导出当前接口的 OpenAPI 3.0 片段</span>
-                  <el-button size="small" @click="copyOpenApiFragment">复制</el-button>
-                </div>
-                <JsonEditor
-                  :model-value="openapiText"
-                  :height="420"
-                  language="json"
-                  :readonly="true"
+              <el-tab-pane label="Body" name="body">
+                <BodyEditor
+                  v-model:body-type="draft.bodyType"
+                  v-model:body-schema="draft.bodySchema"
+                  :model-names="modelNames"
                 />
-              </div>
-            </el-tab-pane>
-          </el-tabs>
-        </div>
-      </section>
+              </el-tab-pane>
 
-      <section
-        v-else-if="endpointDetailLoading"
-        v-loading="true"
-        class="pane pane-center pane-loading"
-      >
-        <span class="muted pane-loading-hint">正在加载接口详情…</span>
-      </section>
+              <el-tab-pane label="响应" name="response">
+                <ResponseEditor
+                  v-model:responses="draft.responses"
+                  :model-names="modelNames"
+                />
+              </el-tab-pane>
 
-      <section v-else-if="selectedFolder" class="pane pane-center">
-        <div class="editor-head">
-          <div class="editor-title">
-            <el-icon class="node-icon"><Folder /></el-icon>
-            <span class="editor-name">{{ selectedFolder.name }}</span>
-            <span class="muted editor-path">目录公共参数</span>
-          </div>
-          <div class="editor-actions">
-            <el-button size="small" type="primary" :loading="saving" @click="saveFolderParams">
-              保存公共参数
-            </el-button>
+              <el-tab-pane label="OpenAPI 预览" name="openapi">
+                <div class="openapi-preview">
+                  <div class="toolbar-row">
+                    <span class="muted">导出当前接口的 OpenAPI 3.0 片段</span>
+                    <el-button size="small" @click="copyOpenApiFragment">复制</el-button>
+                  </div>
+                  <JsonEditor
+                    :model-value="openapiText"
+                    :height="420"
+                    language="json"
+                    :readonly="true"
+                  />
+                </div>
+              </el-tab-pane>
+            </el-tabs>
           </div>
         </div>
-        <div class="editor-body">
-          <el-alert
-            type="info"
-            :closable="false"
-            show-icon
-            title="以下参数会自动合并到该目录（含子目录）下所有接口的调试请求；接口中的同名参数优先。"
-            class="folder-params-tip"
+
+        <div
+          v-else-if="endpointDetailLoading"
+          v-loading="true"
+          class="center-content pane-loading"
+        >
+          <span class="muted pane-loading-hint">正在加载接口详情…</span>
+        </div>
+
+        <div v-else-if="selectedFolder" class="center-content">
+          <div class="editor-head">
+            <div class="editor-title">
+              <el-icon class="node-icon"><Folder /></el-icon>
+              <span class="editor-name">{{ selectedFolder.name }}</span>
+              <span class="muted editor-path">目录公共参数</span>
+            </div>
+            <div class="editor-actions">
+              <el-button size="small" type="primary" :loading="saving" @click="saveFolderParams">
+                保存公共参数
+              </el-button>
+            </div>
+          </div>
+          <div class="editor-body">
+            <el-alert
+              type="info"
+              :closable="false"
+              show-icon
+              title="以下参数会自动合并到该目录（含子目录）下所有接口的调试请求；接口中的同名参数优先。"
+              class="folder-params-tip"
+            />
+            <el-tabs v-model="folderParamTab" type="card" class="params-tabs">
+              <el-tab-pane label="Query" name="query">
+                <ParamTable v-model="folderParams.query" location="query" allow-empty />
+                <InheritedParamsBlock
+                  :items="inheritedForFolder.query"
+                  :show-toggle="false"
+                  title="继承的公共参数（来自父目录/环境/全局）"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="Header" name="header">
+                <ParamTable v-model="folderParams.header" location="header" allow-empty />
+                <InheritedParamsBlock
+                  :items="inheritedForFolder.header"
+                  :show-toggle="false"
+                  title="继承的公共参数（来自父目录/环境/全局）"
+                />
+              </el-tab-pane>
+              <el-tab-pane label="Cookie" name="cookie">
+                <ParamTable v-model="folderParams.cookie" location="cookie" allow-empty />
+                <InheritedParamsBlock
+                  :items="inheritedForFolder.cookie"
+                  :show-toggle="false"
+                  title="继承的公共参数（来自父目录/环境/全局）"
+                />
+              </el-tab-pane>
+            </el-tabs>
+          </div>
+        </div>
+
+        <div v-else class="center-content center-empty">
+          <el-empty
+            :description="treeData.length ? '从左侧选择一个接口或目录开始编辑' : '点击左上角 + 新建目录或接口'"
+            :image-size="88"
           />
-          <el-tabs v-model="folderParamTab" type="card" class="params-tabs">
-            <el-tab-pane label="Query" name="query">
-              <ParamTable v-model="folderParams.query" location="query" allow-empty />
-            </el-tab-pane>
-            <el-tab-pane label="Header" name="header">
-              <ParamTable v-model="folderParams.header" location="header" allow-empty />
-            </el-tab-pane>
-            <el-tab-pane label="Cookie" name="cookie">
-              <ParamTable v-model="folderParams.cookie" location="cookie" allow-empty />
-            </el-tab-pane>
-          </el-tabs>
         </div>
-      </section>
-
-      <section v-else class="pane pane-center">
-        <el-empty
-          :description="treeData.length ? '从左侧选择一个接口或目录开始编辑' : '点击左上角 + 新建目录或接口'"
-          :image-size="88"
-        />
       </section>
 
       <div
@@ -441,6 +489,7 @@
                 :folders="store.folders"
                 :models="modelRefEntries"
                 :global-variables="store.globalVariables"
+                :global-params="store.globalParams"
                 @saved-endpoint="onDebugSavedEndpoint"
               />
             </el-tab-pane>
@@ -589,47 +638,7 @@
       </template>
     </el-dialog>
 
-    <!-- 环境与模块抽屉 -->
-    <el-drawer v-model="envDrawerVisible" title="环境与模块" size="640px">
-      <section class="drawer-section">
-        <div class="drawer-section-head">
-          <h3>模块</h3>
-          <el-button size="small" @click="openCreateModule">新建模块</el-button>
-        </div>
-        <el-table :data="store.modules" size="small" empty-text="暂无模块">
-          <el-table-column prop="name" label="名称" width="150" />
-          <el-table-column prop="baseUrl" label="Base URL" show-overflow-tooltip />
-          <el-table-column label="操作" width="110">
-            <template #default="{ row }">
-              <el-button link size="small" @click="openEditModule(row)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="removeModule(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
-
-      <section class="drawer-section">
-        <div class="drawer-section-head">
-          <h3>环境</h3>
-          <el-button size="small" @click="openCreateEnv">新建环境</el-button>
-        </div>
-        <el-table :data="store.environments" size="small" empty-text="暂无环境">
-          <el-table-column prop="name" label="名称" width="150" />
-          <el-table-column label="默认" width="80">
-            <template #default="{ row }">
-              <el-tag v-if="row.isDefault" size="small" type="success">默认</el-tag>
-              <el-button v-else link size="small" @click="setDefaultEnv(row)">设为默认</el-button>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="110">
-            <template #default="{ row }">
-              <el-button link size="small" @click="openEditEnv(row)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="removeEnv(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
-    </el-drawer>
+    <EnvironmentManagerDrawer v-model="envDrawerVisible" :project-id="props.id" />
 
     <PublishDrawer
       v-model="docDrawerVisible"
@@ -678,47 +687,6 @@
         <el-button type="primary" :loading="saving" @click="submitBranch">创建并切换</el-button>
       </template>
     </el-dialog>
-
-    <el-dialog v-model="envDialogVisible" :title="envEditingId ? '编辑环境' : '新建环境'" width="560px" append-to-body>
-      <el-form label-width="88px" size="small" @submit.prevent>
-        <el-form-item label="名称" required>
-          <el-input v-model="envForm.name" placeholder="例如：开发环境" />
-        </el-form-item>
-        <el-form-item label="默认环境">
-          <el-switch v-model="envForm.isDefault" />
-        </el-form-item>
-        <el-form-item v-for="item in store.modules" :key="item.id" :label="item.name">
-          <el-input v-model="envForm.baseUrls[item.id]" placeholder="https://api.example.com" />
-        </el-form-item>
-        <el-form-item label="变量">
-          <el-input
-            v-model="envForm.variablesText"
-            type="textarea"
-            :rows="6"
-            placeholder="{&quot;token&quot;: &quot;xxx&quot;}"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="envDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveEnv">保存</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="moduleDialogVisible" :title="moduleEditingId ? '编辑模块' : '新建模块'" width="460px" append-to-body>
-      <el-form label-width="88px" size="small" @submit.prevent>
-        <el-form-item label="名称" required>
-          <el-input v-model="moduleForm.name" placeholder="例如：用户服务" />
-        </el-form-item>
-        <el-form-item label="Base URL">
-          <el-input v-model="moduleForm.baseUrl" placeholder="https://api.example.com" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="moduleDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveModule">保存</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -741,14 +709,13 @@ import type {
   Endpoint,
   EndpointParams,
   EndpointStatus,
-  Environment,
   HttpMethod,
   ImportSummary,
   JsonSchema,
   ModelSchemaEntry,
   TreePosition,
 } from '@apiduck/shared'
-import { ArrowLeft, ArrowRight, Delete, DocumentAdd, Folder, FolderAdd, Plus } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Close, Delete, DocumentAdd, Folder, FolderAdd, Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -757,7 +724,9 @@ import { createBranch, deleteBranch, switchBranch } from '@/api/branches'
 import BodyEditor from '@/components/BodyEditor.vue'
 import BranchCompareDialog from '@/components/BranchCompareDialog.vue'
 import DebugPanel from '@/components/DebugPanel.vue'
+import EnvironmentManagerDrawer from '@/components/EnvironmentManagerDrawer.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
+import InheritedParamsBlock from '@/components/InheritedParamsBlock.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import MockPanel from '@/components/MockPanel.vue'
 import ParamTable from '@/components/ParamTable.vue'
@@ -768,24 +737,19 @@ import SchemaFieldTree from '@/components/SchemaFieldTree.vue'
 
 import {
   createEndpoint,
-  createEnvironment,
   createFolder,
   createModel,
-  createModule,
   deleteEndpoint,
-  deleteEnvironment,
   deleteFolder,
   deleteModel,
-  deleteModule,
   reorderTree,
   updateEndpoint,
-  updateEnvironment,
   updateFolder,
   updateModel,
-  updateModule,
 } from '@/api/workspace'
 import { fetchExport, type ExportFormat } from '@/api/transfer'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { collectInheritedParams, normalizeDisabled } from '@/utils/inheritedParams'
 
 interface TreeNodeData {
   id: string
@@ -839,6 +803,9 @@ const store = useWorkspaceStore()
 
 const project = computed(() => store.project)
 const treeProps = { label: 'name', children: 'children' } as const
+
+/** el-tree 当前高亮节点：选中接口优先，否则选中目录，无选中时为空字符串 */
+const currentNodeKey = computed(() => selectedEndpointId.value ?? selectedFolderId.value ?? '')
 
 const selectedEndpointId = ref<string | null>(null)
 const selectedFolderId = ref<string | null>(null)
@@ -964,6 +931,94 @@ const selectedFolder = computed(
 const folderParamTab = ref<'query' | 'header' | 'cookie'>('query')
 const folderParams = reactive<EndpointParams>(createEmptyParams())
 
+// ============ 中间区域已打开的标签页 ============
+interface OpenTab {
+  id: string
+  type: 'endpoint' | 'folder'
+}
+const openTabs = ref<OpenTab[]>([])
+const activeTabId = ref<string | null>(null)
+
+/** 当前选中的目录/接口，用于驱动标签页激活 */
+const currentSelection = computed<OpenTab | null>(() => {
+  if (selectedEndpointId.value) return { id: selectedEndpointId.value, type: 'endpoint' }
+  if (selectedFolderId.value) return { id: selectedFolderId.value, type: 'folder' }
+  return null
+})
+
+watch(
+  currentSelection,
+  (sel) => {
+    if (!sel) {
+      activeTabId.value = null
+      return
+    }
+    if (!openTabs.value.some((t) => t.id === sel.id)) {
+      openTabs.value.push({ id: sel.id, type: sel.type })
+    }
+    activeTabId.value = sel.id
+  },
+  { immediate: true },
+)
+
+/** 接口/目录被删除后，清理失效的标签页 */
+watch(
+  () => [
+    store.endpoints.map((e) => e.id).join(','),
+    store.folders.map((f) => f.id).join(','),
+  ],
+  () => {
+    const valid = new Set<string>()
+    store.endpoints.forEach((e) => valid.add(e.id))
+    store.folders.forEach((f) => valid.add(f.id))
+    openTabs.value = openTabs.value.filter((t) => valid.has(t.id))
+    if (activeTabId.value && !valid.has(activeTabId.value)) {
+      activeTabId.value = null
+    }
+  },
+)
+
+function tabMethod(tab: OpenTab): HttpMethod | null {
+  if (tab.type !== 'endpoint') return null
+  const ep = store.endpoints.find((e) => e.id === tab.id) ?? store.detailOf(tab.id)
+  return ep?.method ?? null
+}
+
+function tabLabel(tab: OpenTab): string {
+  if (tab.type === 'endpoint') {
+    const ep = store.endpoints.find((e) => e.id === tab.id) ?? store.detailOf(tab.id)
+    return ep?.name?.trim() || '未命名接口'
+  }
+  return store.folders.find((f) => f.id === tab.id)?.name?.trim() || '目录'
+}
+
+function activateTab(tab: OpenTab): void {
+  if (tab.type === 'endpoint') {
+    selectedEndpointId.value = tab.id
+    const ep = store.endpoints.find((e) => e.id === tab.id)
+    selectedFolderId.value = ep?.folderId ?? null
+  } else {
+    selectedFolderId.value = tab.id
+    selectedEndpointId.value = null
+  }
+}
+
+function closeTab(tab: OpenTab, event: MouseEvent): void {
+  event.stopPropagation()
+  const idx = openTabs.value.findIndex((t) => t.id === tab.id)
+  if (idx === -1) return
+  openTabs.value.splice(idx, 1)
+  if (activeTabId.value === tab.id) {
+    const next = openTabs.value[idx] ?? openTabs.value[idx - 1] ?? null
+    if (next) {
+      activateTab(next)
+    } else {
+      selectedEndpointId.value = null
+      selectedFolderId.value = null
+    }
+  }
+}
+
 watch(
   [() => selectedFolder.value?.id, () => selectedFolder.value?.params],
   () => {
@@ -988,6 +1043,44 @@ const activeParamLocation = ref<'query' | 'path' | 'header' | 'cookie'>('query')
 
 const draft = reactive<Endpoint>(createDraft())
 
+/** 当前接口会继承到的公共参数（目录祖先 + 环境全局 + 项目全局），own 用 draft.params 反映实时编辑 */
+const inheritedForEndpoint = computed(() =>
+  collectInheritedParams({
+    folders: store.folders,
+    folderId: selectedEndpoint.value?.folderId ?? null,
+    environment: activeEnvironment.value,
+    globalParams: store.globalParams,
+    ownParams: draft.params,
+    disabled: draft.disabledInherited,
+  }),
+)
+
+/** 切换某条继承参数的启用状态（仅接口） */
+function onToggleInherited(
+  location: 'query' | 'header' | 'cookie',
+  key: string,
+  enabled: boolean,
+): void {
+  draft.disabledInherited = normalizeDisabled(draft.disabledInherited)
+  const list = draft.disabledInherited[location]
+  const lower = key.trim().toLowerCase()
+  const filtered = list.filter((name) => name.trim().toLowerCase() !== lower)
+  draft.disabledInherited[location] = enabled ? filtered : [...filtered, key]
+}
+
+/** 当前目录会继承到的公共参数（目录祖先 + 环境全局 + 项目全局，不含本目录自身） */
+const inheritedForFolder = computed(() => {
+  const folder = selectedFolder.value
+  if (!folder) return { query: [], header: [], cookie: [] }
+  return collectInheritedParams({
+    folders: store.folders,
+    folderId: folder.parentId,
+    environment: activeEnvironment.value,
+    globalParams: store.globalParams,
+    ownParams: folderParams,
+  })
+})
+
 function createDraft(): Endpoint {
   return {
     id: '',
@@ -1002,6 +1095,7 @@ function createDraft(): Endpoint {
     tags: [],
     description: '',
     params: createEmptyParams(),
+    disabledInherited: normalizeDisabled(),
     bodyType: 'none',
     bodySchema: {},
     responses: [],
@@ -1024,6 +1118,7 @@ watch(selectedEndpoint, (endpoint) => {
   draft.bodySchema = deepClone(endpoint.bodySchema)
   draft.responses = deepClone(endpoint.responses)
   draft.tags = [...endpoint.tags]
+  draft.disabledInherited = normalizeDisabled(endpoint.disabledInherited)
 })
 
 // ============ 模型名列表 ============
@@ -1363,6 +1458,7 @@ async function saveEndpoint(): Promise<void> {
       tags: [...draft.tags],
       description: draft.description,
       params: cleanParams(draft.params),
+      disabledInherited: normalizeDisabled(draft.disabledInherited),
       bodyType: draft.bodyType,
       bodySchema: deepClone(draft.bodySchema),
       responses: deepClone(draft.responses),
@@ -1706,175 +1802,6 @@ const docDrawerVisible = ref(false)
 const importDialogVisible = ref(false)
 const testcaseDialogVisible = ref(false)
 const debugPanelRef = ref<InstanceType<typeof DebugPanel> | null>(null)
-const envDialogVisible = ref(false)
-const envEditingId = ref<string | null>(null)
-const envForm = reactive({
-  name: '',
-  isDefault: false,
-  baseUrls: {} as Record<string, string>,
-  variablesText: '{}',
-})
-
-function openCreateEnv(): void {
-  envEditingId.value = null
-  envForm.name = ''
-  envForm.isDefault = store.environments.length === 0
-  envForm.baseUrls = {}
-  envForm.variablesText = '{}'
-  envDialogVisible.value = true
-}
-
-function openEditEnv(row: Record<string, unknown>): void {
-  const env = row as unknown as Environment
-  envEditingId.value = env.id
-  envForm.name = env.name
-  envForm.isDefault = env.isDefault
-  envForm.baseUrls = { ...env.baseUrls }
-  envForm.variablesText = JSON.stringify(env.variables, null, 2)
-  envDialogVisible.value = true
-}
-
-async function saveEnv(): Promise<void> {
-  if (!envForm.name.trim()) {
-    ElMessage.warning('请输入环境名称')
-    return
-  }
-  let variables: Record<string, string> = {}
-  try {
-    const parsed = JSON.parse(envForm.variablesText) as unknown
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new Error('变量必须是 JSON 对象')
-    }
-    variables = parsed as Record<string, string>
-  } catch (cause) {
-    ElMessage.error(`变量 JSON 解析失败：${errorMessage(cause)}`)
-    return
-  }
-
-  saving.value = true
-  try {
-    if (envEditingId.value) {
-      await updateEnvironment(envEditingId.value, {
-        name: envForm.name.trim(),
-        isDefault: envForm.isDefault,
-        baseUrls: envForm.baseUrls,
-        variables,
-      })
-    } else {
-      await createEnvironment(props.id, {
-        name: envForm.name.trim(),
-        isDefault: envForm.isDefault,
-        baseUrls: envForm.baseUrls,
-        variables,
-      })
-    }
-    envDialogVisible.value = false
-    await store.reload()
-    ElMessage.success('环境已保存')
-  } catch (cause) {
-    ElMessage.error(errorMessage(cause))
-  } finally {
-    saving.value = false
-  }
-}
-
-async function removeEnv(row: Record<string, unknown>): Promise<void> {
-  const env = row as unknown as Environment
-  try {
-    await ElMessageBox.confirm(`删除环境「${env.name}」？`, '删除环境', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-  try {
-    await deleteEnvironment(env.id)
-    await store.reload()
-    ElMessage.success('环境已删除')
-  } catch (cause) {
-    ElMessage.error(errorMessage(cause))
-  }
-}
-
-async function setDefaultEnv(row: Record<string, unknown>): Promise<void> {
-  const env = row as unknown as Environment
-  try {
-    await updateEnvironment(env.id, { isDefault: true })
-    await store.reload()
-    ElMessage.success(`已将「${env.name}」设为默认环境`)
-  } catch (cause) {
-    ElMessage.error(errorMessage(cause))
-  }
-}
-
-const moduleDialogVisible = ref(false)
-const moduleEditingId = ref<string | null>(null)
-const moduleForm = reactive({ name: '', baseUrl: '' })
-
-function openCreateModule(): void {
-  moduleEditingId.value = null
-  moduleForm.name = ''
-  moduleForm.baseUrl = ''
-  moduleDialogVisible.value = true
-}
-
-function openEditModule(row: Record<string, unknown>): void {
-  const module_ = row as unknown as { id: string; name: string; baseUrl: string | null }
-  moduleEditingId.value = module_.id
-  moduleForm.name = module_.name
-  moduleForm.baseUrl = module_.baseUrl ?? ''
-  moduleDialogVisible.value = true
-}
-
-async function saveModule(): Promise<void> {
-  if (!moduleForm.name.trim()) {
-    ElMessage.warning('请输入模块名称')
-    return
-  }
-  saving.value = true
-  try {
-    if (moduleEditingId.value) {
-      await updateModule(moduleEditingId.value, {
-        name: moduleForm.name.trim(),
-        baseUrl: moduleForm.baseUrl.trim() || null,
-      })
-    } else {
-      await createModule(props.id, {
-        name: moduleForm.name.trim(),
-        baseUrl: moduleForm.baseUrl.trim() || null,
-      })
-    }
-    moduleDialogVisible.value = false
-    await store.reload()
-    ElMessage.success('模块已保存')
-  } catch (cause) {
-    ElMessage.error(errorMessage(cause))
-  } finally {
-    saving.value = false
-  }
-}
-
-async function removeModule(row: Record<string, unknown>): Promise<void> {
-  const module_ = row as unknown as { id: string; name: string }
-  try {
-    await ElMessageBox.confirm(`删除模块「${module_.name}」？关联接口会保留但不再绑定模块。`, '删除模块', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  }
-  try {
-    await deleteModule(module_.id)
-    await store.reload()
-    ElMessage.success('模块已删除')
-  } catch (cause) {
-    ElMessage.error(errorMessage(cause))
-  }
-}
 
 // ============ 导入 / 导出 ============
 async function onImported(summary: ImportSummary): Promise<void> {
@@ -1980,6 +1907,90 @@ onMounted(async () => {
   font-size: 13px;
 }
 
+/* 中间区域顶部已打开的标签页栏 */
+.tab-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border-bottom: 1px solid var(--ap-border);
+  background: var(--ap-bg, #fff);
+}
+
+.tab-bar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 8px;
+  scrollbar-width: thin;
+}
+
+.open-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--ap-bg-soft, #f5f7fa);
+  border: 1px solid var(--ap-border);
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 220px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.open-tab:hover {
+  background: var(--el-color-primary-light-9, #ecf5ff);
+}
+
+.open-tab.active {
+  background: #fff;
+  border-color: var(--el-color-primary, #409eff);
+}
+
+.tab-label {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-folder-icon {
+  color: var(--ap-text-muted);
+  font-size: 13px;
+}
+
+.tab-close {
+  margin-left: 2px;
+  font-size: 12px;
+  color: var(--ap-text-muted);
+  border-radius: 3px;
+  padding: 1px;
+}
+
+.tab-close:hover {
+  color: #fff;
+  background: var(--el-color-danger, #f56c6c);
+}
+
+/* 中心内容区：占满剩余高度，内部 editor-body 负责滚动 */
+.center-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.center-empty {
+  align-items: center;
+  justify-content: center;
+}
+
 .head-actions {
   display: flex;
   align-items: center;
@@ -2054,6 +2065,17 @@ onMounted(async () => {
   padding-right: 4px;
 }
 
+/* 左侧树选中节点高亮：背景色 + 左侧主色条 */
+:deep(.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content) {
+  background-color: var(--el-color-primary-light-9, #ecf5ff);
+  border-left: 3px solid var(--el-color-primary, #409eff);
+}
+
+:deep(.el-tree-node.is-current > .el-tree-node__content .node-name) {
+  font-weight: 600;
+  color: var(--el-color-primary, #409eff);
+}
+
 .node-actions {
   display: flex;
   align-items: center;
@@ -2079,6 +2101,11 @@ onMounted(async () => {
 
 .folder-params-tip {
   margin-bottom: 10px;
+}
+
+.env-form-hint {
+  font-size: 11px;
+  margin-top: 4px;
 }
 
 .node-icon {

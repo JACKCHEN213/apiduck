@@ -11,7 +11,7 @@ import type {
 import { parseJson } from '@apiduck/shared'
 import type { DocSite as PrismaDocSite } from '@prisma/client'
 import { prisma } from '../db.js'
-import { mapEndpoint, mapFolder, mapGlobalVariable, mapModel, mapModule } from '../mappers.js'
+import { mapEndpoint, mapFolder, mapGlobalParam, mapGlobalVariable, mapModel, mapModule } from '../mappers.js'
 import { getActiveBranchId } from './branches.js'
 
 /** 进程级密钥：服务重启后已解锁的 token 失效，需重新输入密码 */
@@ -133,7 +133,8 @@ export async function buildDocContent(site: PrismaDocSite): Promise<DocContent> 
   const branchId = await getActiveBranchId(site.projectId)
   const projectWhere = { projectId: site.projectId, branchId }
 
-  const [project, folders, endpoints, models, modules, environments, globalVars] = await Promise.all([
+  const [project, folders, endpoints, models, modules, environments, globalVars, globalParams] =
+    await Promise.all([
     prisma.project.findUnique({
       where: { id: site.projectId },
       select: { id: true, name: true, description: true, updatedAt: true },
@@ -161,6 +162,10 @@ export async function buildDocContent(site: PrismaDocSite): Promise<DocContent> 
     prisma.globalVar.findMany({
       where: { projectId: site.projectId, isSecret: false },
       orderBy: [{ key: 'asc' }],
+    }),
+    prisma.globalParam.findMany({
+      where: { projectId: site.projectId, enabled: true },
+      orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
     }),
   ])
 
@@ -199,5 +204,6 @@ export async function buildDocContent(site: PrismaDocSite): Promise<DocContent> 
     modules: modules.map(mapModule),
     environments: docEnvironments,
     globalVariables: globalVars.map(mapGlobalVariable),
+    globalParams: globalParams.map(mapGlobalParam),
   }
 }

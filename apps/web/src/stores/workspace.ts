@@ -5,6 +5,7 @@ import type {
   EndpointSummary,
   Environment,
   FolderInfo,
+  GlobalParam,
   GlobalVariable,
   JsonSchema,
   ModuleInfo,
@@ -30,6 +31,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let modelSchemasPromise: Promise<void> | null = null
   const environments = ref<Environment[]>([])
   const globalVariables = ref<GlobalVariable[]>([])
+  const globalParams = ref<GlobalParam[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const loadedProjectId = ref<string | null>(null)
@@ -52,6 +54,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       models.value = workspace.models
       environments.value = workspace.environments
       globalVariables.value = workspace.globalVariables
+      globalParams.value = workspace.globalParams
       // 分支切换后模型 Schema 缓存失效
       if (modelSchemasBranchId.value && modelSchemasBranchId.value !== activeBranchId.value) {
         modelSchemas.value = null
@@ -127,6 +130,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     modelSchemasBranchId.value = ''
     environments.value = []
     globalVariables.value = []
+    globalParams.value = []
     error.value = null
     loadedProjectId.value = null
   }
@@ -144,6 +148,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     modelSchemas,
     environments,
     globalVariables,
+    globalParams,
     loading,
     error,
     loadedProjectId,

@@ -1,16 +1,10 @@
 /** 调试代理的请求/响应类型、URL 构建、变量解析与响应 schema 校验。 */
 
-import type { HttpMethod, JsonSchema } from './types.js'
+import type { HttpMethod, JsonSchema, KeyValue } from './types.js'
 import type { ModelSchemaEntry } from './schema.js'
 import { modelRefName } from './schema.js'
 import type { VariableScopes } from './variable.js'
 import { resolveVariables } from './variable.js'
-
-export interface KeyValue {
-  key: string
-  value: string
-  enabled?: boolean
-}
 
 export type ProxyBodyType =
   | 'none'

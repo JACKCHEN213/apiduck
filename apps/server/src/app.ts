@@ -7,6 +7,7 @@ import { endpointRoutes } from './routes/endpoints.js'
 import { environmentRoutes } from './routes/environments.js'
 import { expectationRoutes } from './routes/expectations.js'
 import { folderRoutes } from './routes/folders.js'
+import { globalConfigRoutes } from './routes/globalConfig.js'
 import { healthRoutes } from './routes/health.js'
 import { mockRoutes } from './routes/mock.js'
 import { modelRoutes } from './routes/models.js'
@@ -57,6 +58,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(endpointRoutes, { prefix: '/api' })
   await app.register(modelRoutes, { prefix: '/api' })
   await app.register(environmentRoutes, { prefix: '/api' })
+  await app.register(globalConfigRoutes, { prefix: '/api' })
   await app.register(treeRoutes, { prefix: '/api' })
   await app.register(proxyRoutes, { prefix: '/api' })
   await app.register(testcaseRoutes, { prefix: '/api' })
