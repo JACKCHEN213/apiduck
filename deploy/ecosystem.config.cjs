@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- 该文件为 CommonJS 配置，需使用 require/module.exports 以兼容各版本 PM2 加载 */
 // PM2 进程配置 —— 管理 Apiduck 后端服务
 //
 // 用法（在仓库根目录执行）：
