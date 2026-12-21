@@ -117,7 +117,11 @@ apiduck/
 │           └── api/        # 后端请求封装
 ├── packages/
 │   └── shared/             # 纯函数与共享类型（含 vitest 单测）
-├── deploy/nginx.conf       # Docker 中 web 静态托管与反向代理
+├── deploy/
+│   ├── nginx.conf            # Docker 中 web 静态托管与反向代理
+│   ├── nginx.apiduck.conf    # VPS 部署：Nginx 站点配置（/var/www/apiduck）
+│   ├── apache2.apiduck.conf  # VPS 部署：Apache2 站点配置
+│   └── ecosystem.config.cjs  # VPS 部署：PM2 后端进程配置
 ├── Dockerfile
 └── docker-compose.yml
 ```
@@ -205,34 +209,40 @@ sudo chmod -R 755 /var/www/apiduck
 ls -la /var/www/apiduck/index.html    # 必须能看到入口文件
 ```
 
-**后端**：建议把代码放在 `/var/www/apiduck-backend/`（与前端静态目录分开），用 systemd 守护。示例 `/etc/systemd/system/apiduck.service`：
-
-```ini
-[Unit]
-Description=Apiduck Server
-After=network.target
-
-[Service]
-Type=simple
-User=www-data
-WorkingDirectory=/var/www/apiduck-backend/apps/server
-ExecStart=/usr/bin/node --env-file=/var/www/apiduck-backend/apps/server/.env dist/index.js
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-```
+**后端**：建议把代码放在 `/var/www/apiduck-backend/`（与前端静态目录分开），用 [PM2](https://pm2.keymetrics.io/) 守护进程。仓库已提供配置文件 [deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs)，它会从 `apps/server/.env` 读取环境变量并以 `NODE_ENV=production` 启动。
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now apiduck
-sudo systemctl status apiduck
+# 1. 安装 pm2（一次即可）
+sudo npm install -g pm2
+
+# 2. 确认 3000 端口空闲（若之前用 node 直接跑过，先停掉，避免端口冲突）
+#    查看占用：sudo lsof -i:3000
+
+# 3. 进入仓库根目录启动（配置内已用绝对路径，cwd 无关）
+cd /var/www/apiduck-backend
+pm2 start deploy/ecosystem.config.cjs
+
+# 4. 持久化进程列表 + 设置开机自启
+pm2 save
+pm2 startup                 # 按提示复制输出的命令，用 sudo 执行一次
+
+# 5. 查看状态与日志
+pm2 status
+pm2 logs apiduck
 curl -s http://127.0.0.1:3000/api/health    # 应返回健康状态
 ```
 
-> 也可用 pm2：`cd apps/server && pm2 start dist/index.js --name apiduck`，环境变量在启动前 `export` 或通过 pm2 的 `--env` 注入。
-> 如需更换监听端口，设置 `PORT` 环境变量，并同步修改下方反向代理配置里的目标端口。
+常用操作：
+
+```bash
+pm2 reload apiduck    # 重新构建 dist 后零停机重载
+pm2 restart apiduck   # 重启
+pm2 stop apiduck      # 停止
+pm2 delete apiduck    # 从 pm2 列表移除
+```
+
+> 也可用 systemd 管理（把 ecosystem 中的启动命令 `node --env-file=.env dist/index.js` 包进 systemd unit 即可），但 PM2 更便于查看日志、热重载与多进程管理。
+> 如需更换监听端口，修改 `apps/server/.env` 中的 `PORT`，执行 `pm2 restart apiduck`，并同步修改下方反向代理配置里的目标端口。
 
 ### 7. 配置反向代理（Nginx / Apache）
 
