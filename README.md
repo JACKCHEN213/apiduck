@@ -122,6 +122,140 @@ apiduck/
 └── docker-compose.yml
 ```
 
+## 服务器部署（VPS / 裸机）
+
+适用于在 Linux 服务器上直接部署（不使用 Docker）：前端静态产物由 Nginx / Apache 托管，后端 Node 服务由 systemd / pm2 守护，二者通过反向代理通信。默认部署路径为 `/var/www/apiduck/`。
+
+### 1. 环境准备
+
+- Node.js >= 20
+- pnpm 10（推荐 `corepack enable` 启用）
+- 数据库二选一：
+  - **SQLite（推荐，零依赖）**：单文件存储，无需安装数据库，适合中小规模单机部署
+  - **MySQL 8.0+**：默认存储介质，需提前建好库
+
+### 2. 获取代码与安装依赖
+
+```bash
+git clone <你的仓库地址> apiduck
+cd apiduck
+pnpm install --frozen-lockfile
+pnpm db:generate      # 生成 Prisma Client（同时生成 mysql 与 sqlite 客户端）
+```
+
+### 3. 配置环境变量
+
+后端运行时**不自动加载** `.env`（全部读取 `process.env`），需通过进程管理器注入（见第 6 步）。先准备环境文件：
+
+```bash
+cp apps/server/.env.example apps/server/.env
+```
+
+按所选存储介质编辑 `apps/server/.env`：
+
+**SQLite（推荐）**
+
+```env
+DB_PROVIDER="sqlite"
+PORT=3000
+HOST=0.0.0.0
+NODE_ENV=production
+```
+
+> 切到 `sqlite` 后无需 `DATABASE_URL`，数据文件为 `apps/server/prisma/dev.db`。
+
+**MySQL**（需先在 MySQL 中创建 `apiduck` 库，字符集 `utf8mb4`）
+
+```env
+DB_PROVIDER="mysql"
+DATABASE_URL="mysql://用户名:密码@127.0.0.1:3306/apiduck"
+PORT=3000
+HOST=0.0.0.0
+NODE_ENV=production
+```
+
+### 4. 初始化数据库
+
+```bash
+# SQLite
+pnpm db:push:sqlite   # 把 schema 同步到 apps/server/prisma/dev.db
+pnpm db:seed          # 写入演示数据（读取 apps/server/.env 中的 DB_PROVIDER）
+
+# MySQL
+pnpm db:push
+pnpm db:seed
+```
+
+### 5. 构建
+
+```bash
+pnpm --filter @apiduck/web build      # 前端产物 → apps/web/dist
+pnpm --filter @apiduck/server build   # 后端产物 → apps/server/dist
+```
+
+### 6. 部署前端并启动后端
+
+**前端**：把 `apps/web/dist` 里的**内容**部署到 `/var/www/apiduck/`（注意是 dist 里的内容，不是 dist 目录本身，否则会出现 `/index.html` 重定向循环 500）：
+
+```bash
+sudo rm -rf /var/www/apiduck/*
+sudo cp -r apps/web/dist/. /var/www/apiduck/
+sudo chown -R www-data:www-data /var/www/apiduck   # CentOS/RHEL 改为 nginx:nginx
+sudo chmod -R 755 /var/www/apiduck
+ls -la /var/www/apiduck/index.html    # 必须能看到入口文件
+```
+
+**后端**：建议把代码放在 `/var/www/apiduck-backend/`（与前端静态目录分开），用 systemd 守护。示例 `/etc/systemd/system/apiduck.service`：
+
+```ini
+[Unit]
+Description=Apiduck Server
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/apiduck-backend/apps/server
+ExecStart=/usr/bin/node --env-file=/var/www/apiduck-backend/apps/server/.env dist/index.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now apiduck
+sudo systemctl status apiduck
+curl -s http://127.0.0.1:3000/api/health    # 应返回健康状态
+```
+
+> 也可用 pm2：`cd apps/server && pm2 start dist/index.js --name apiduck`，环境变量在启动前 `export` 或通过 pm2 的 `--env` 注入。
+> 如需更换监听端口，设置 `PORT` 环境变量，并同步修改下方反向代理配置里的目标端口。
+
+### 7. 配置反向代理（Nginx / Apache）
+
+直接使用仓库提供的站点配置，按文件顶部注释启用：
+
+- Nginx：[deploy/nginx.apiduck.conf](deploy/nginx.apiduck.conf)
+- Apache：[deploy/apache2.apiduck.conf](deploy/apache2.apiduck.conf)
+
+默认反代目标为 `127.0.0.1:3000`。两份配置已处理：OpenAPI 导入的 200MB 请求体、`/api/` 的 NDJSON 流式进度（关缓冲）、SPA 路由回退、`/assets/` 长缓存。
+
+### 8. 验证
+
+```bash
+curl -I http://127.0.0.1/            # 前端首页 → 200
+curl -I http://127.0.0.1/projects    # SPA 路由 → 200（回退到 index.html）
+curl -s http://127.0.0.1/api/health  # 后端健康检查
+```
+
+### 数据备份与重置
+
+- **SQLite**：数据即 `apps/server/prisma/dev.db`，备份复制该文件即可；恢复时停服替换后重启服务。
+- **重置演示数据**：停服后执行 `pnpm db:push`（或 `pnpm db:push:sqlite`）+ `pnpm db:seed`。
+
 ## Docker 部署
 
 ```bash
